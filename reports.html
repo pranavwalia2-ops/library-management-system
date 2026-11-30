@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=\, initial-scale=1.0">
+    <link rel="stylesheet" href="css/style.css">
+    <title>Reports</title>
+</head>
+<body>
+    
+    <div id="nav"></div>
+
+    <div class="container">
+        <h1>Reports</h1>
+        <p class="sub">
+            Generated <span id="date"></span>
+            <button class="sm sec noprint" onclick="window,print()">Print</button>
+        </p>
+
+        <div class="stats" id="stats"></div>
+
+        <h3>Currently Issued Books</h3>
+        <div class="scroll card">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Book</th><th>Member</th><th>Due</th><th>Status</th>
+                    </tr>
+                </thead>
+                <tbody id="issued"></tbody>
+            </table>
+        </div>
+
+        <h3> Books By Category </h3>
+        <div class="scroll card"></div>
+        <table>
+            <thead>
+                <tr>
+                    <th>Category</th><th>Total</th><th>Available</th>
+                </tr>
+            </thead>
+            <tbody id="cats"></tbody>
+        </table>
+    </div>
+    
+    <script src="js/app.js"></script>
+  <script>
+    const u = guard(true);
+    buildNav();
+    $('date').textContent = today();
+
+    // Read everything
+    const books = DB.get('books', []);
+    const reqs  = DB.get('requests', []);
+    const users = DB.get('users', []);
+
+    const issued  = reqs.filter(r => r.status === 'Issued');
+    const overdue = issued.filter(r => r.dueDate < today());
+
+    // Top count boxes
+    $('stats').innerHTML =
+      `<div class="stat"><b>${books.length}</b>Books</div>` +
+      `<div class="stat gold"><b>${issued.length}</b>Issued</div>` +
+      `<div class="stat warn"><b>${overdue.length}</b>Overdue</div>` +
+      `<div class="stat"><b>${reqs.filter(r => r.status === 'Returned').length}</b>Returned so far</div>`;
+
+    // Table 1: issued books
+    $('issued').innerHTML = issued.map(r => {
+      const b = books.find(x => x.id === r.bookId) || { title: '(deleted)' };
+      const m = users.find(x => x.id === r.userId) || { name: '(removed)' };
+      const late = r.dueDate < today();
+      return `<tr>
+        <td>${esc(b.title)}</td>
+        <td>${esc(m.name)}</td>
+        <td class="${late ? 'late' : ''}">${r.dueDate}</td>
+        <td>${late ? '<span class="tag late">Overdue</span>' : '<span class="tag Issued">On time</span>'}</td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="4">No books are issued right now.</td></tr>';
+
+    // Table 2: books by category
+    const cats = [...new Set(books.map(b => b.category))];
+    $('cats').innerHTML = cats.map(c => {
+      const list = books.filter(b => b.category === c);
+      return `<tr>
+        <td>${esc(c)}</td>
+        <td>${list.length}</td>
+        <td>${list.filter(b => b.status === 'Available').length}</td>
+      </tr>`;
+    }).join('');
+  </script>
+</body>
+</html>

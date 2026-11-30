@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="css/style.css">
+    <title>Requests</title>
+</head>
+<body>
+    
+    <div id="nav"></div>
+
+    <div class="container">
+        <h1 id="title">Requests</h1>
+        <p class="sub" id="sub">
+
+            <div class="scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>#</th><th>Book</th><th>Member</th><th>Requested</th>
+                            <th>Due</th><th>Status</th><th id="actH">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbody"></tbody>
+                </table>
+            </div>
+        </p>
+    </div>
+
+    <script src="js/app.js"></script>
+  <script>
+    const u = guard();
+    buildNav();
+    const isAdmin = u.role === 'admin';
+
+    // Different heading for admin and student
+    $('title').textContent = isAdmin ? 'Requests and returns' : 'My requests';
+    $('sub').textContent = isAdmin
+      ? 'Approve requests, then mark books returned.'
+      : 'Track the books you asked for.';
+
+    // Students don't get an Action column
+    if (!isAdmin) $('actH').style.display = 'none';
+
+    // Draws the table
+    function render() {
+      const books = DB.get('books', []);
+      const users = DB.get('users', []);
+      let reqs = DB.get('requests', []);
+
+      // Student sees only their own requests
+      if (!isAdmin) reqs = reqs.filter(r => r.userId === u.id);
+
+      // Newest first
+      reqs = reqs.slice().reverse();
+
+      $('tbody').innerHTML = reqs.map(r => {
+        const b = books.find(x => x.id === r.bookId) || { title: '(deleted)' };
+        const m = users.find(x => x.id === r.userId) || { name: '(removed)' };
+        const late = r.status === 'Issued' && r.dueDate < today();
+
+        let act = '-';
+        if (isAdmin && r.status === 'Requested') {
+          act = `<button class="sm" onclick="act(${r.id},'approve')">Approve</button>
+                 <button class="sm del" onclick="act(${r.id},'reject')">Reject</button>`;
+        } else if (isAdmin && r.status === 'Issued') {
+          act = `<button class="sm" onclick="act(${r.id},'return')">Mark returned</button>`;
+        }
+
+        return `<tr>
+          <td>${r.id}</td>
+          <td>${esc(b.title)}</td>
+          <td>${esc(m.name)}</td>
+          <td>${r.requestDate}</td>
+          <td class="${late ? 'late' : ''}">${r.dueDate || '-'}${late ? ' (overdue)' : ''}</td>
+          <td><span class="tag ${r.status}">${r.status}</span></td>
+          ${isAdmin ? '<td>' + act + '</td>' : ''}
+        </tr>`;
+      }).join('') || '<tr><td colspan="7">No requests yet. Go to Books and request one.</td></tr>';
+    }
+
+    // The workflow: Requested -> Issued -> Returned (or Rejected)
+    function act(id, what) {
+      const reqs = DB.get('requests', []);
+      const books = DB.get('books', []);
+      const r = reqs.find(x => x.id === id);
+      const b = books.find(x => x.id === r.bookId);
+
+      if (what === 'approve') {
+        r.status = 'Issued';
+        r.dueDate = addDays(14);
+        if (b) b.status = 'Issued';
+        toast('Book issued. Due in 14 days.');
+      }
+      if (what === 'reject') {
+        r.status = 'Rejected';
+        if (b) b.status = 'Available';
+        toast('Request rejected');
+      }
+      if (what === 'return') {
+        r.status = 'Returned';
+        r.returnDate = today();
+        if (b) b.status = 'Available';
+        toast('Book returned');
+      }
+
+      DB.set('requests', reqs);
+      DB.set('books', books);
+      render();
+    }
+
+    render();
+  </script>
+</body>
+</html>

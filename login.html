@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="css/style.css">
+    <title>Log in</title>
+</head>
+<body>
+    
+    <div class="container auth">
+        <div class="card">
+            <h1> Log in</h1>
+            <p class="sub">Demo Librarian: admin@lib.com / admin123</p>
+
+            <form id="f" novalidate>
+                <label for="email">Email</label>
+                <input id="email" type="email" required>
+
+                <label for="pw">Password</label>
+                <input id="pw" type="password" required>
+
+                <div class="err-msg" id="err"></div>
+                <button type="submit">Log in</button>
+            </form>
+
+            <p style="margin-top: 14px">New student? <a href="register.html">Create an account </a></p>
+        </div>
+    </div>
+
+    <script src="js/app.js"></script>
+  <script>
+    // If already logged in, skip this page
+    if (me()) location.href = 'dashboard.html';
+
+    $('f').addEventListener('submit', e => {
+      e.preventDefault();
+
+      const email = $('email').value.trim().toLowerCase();
+      const pw    = $('pw').value;
+
+      const user = DB.get('users', []).find(u => u.email === email && u.password === pw);
+
+      if (!user) {
+        $('err').textContent = 'Email or password is wrong.';
+        return;
+      }
+
+      DB.set('currentUser', user);
+      location.href = 'dashboard.html';
+    });
+  </script>
+
+</body>
+</html>

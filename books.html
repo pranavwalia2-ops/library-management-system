@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="css/style.css">
+    <title>Books</title>
+</head>
+<body>
+    
+    <div id="nav"></div>
+
+    <div class="container">
+        <h1>Books</h1>
+        <p class="sub">Search the catalogue. Students can request any available book.</p>
+
+        <!--Add/edit form (admin only) -->
+        <div class="card" id="formBox">
+            <h3 id="fornTitle">Add a book</h3>
+            <form id="bf" novalidate>
+                <input type="hidden" id="bid">
+                <div class="row">
+                    <div>
+                        <label for="title">Title</label>
+                        <input id="title">
+                    </div>
+
+                    <div>
+                        <label for="author">Author</label>
+                        <input id="author">
+                    </div>
+                    <div>
+                        <label for="category">Category</label>
+                        <select id="category">
+                            <option>Technology</option>
+                            <option>Fiction</option>
+                            <option>Biography</option>
+                            <option>Mathematics</option>
+                            <option>Science</option>
+                            <option>Other</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="err-msg" id="err"></div>
+                <button type="submit" id="saveBtn">Add book</button>
+                <button type="button" class="sec" id="cancelBtn" style="display:none">Cancel edit</button>
+            </form>
+        </div>
+
+        <!-- Search and Filters -->
+         <div class="card">
+            <div class="row">
+                <div>
+                    <label for="search"> Search title or author</label>
+                    <input id="search" placeholder="e.g. python">
+                </div>
+                <div>
+                    <label for="fcat">Category</label>
+                    <select id="fcat"><option value="">All</option></select>
+                </div>
+                <div>
+                    <label for="fstat">Status</label>
+                    <select id="fstat">
+                        <option value="">All</option>
+                        <option>Available</option>
+                        <option>Requested</option>
+                        <option>Issued</option>
+                    </select>
+                </div>
+            </div>
+         </div>
+
+         <!-- books table -->
+          <div class="scroll">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Title</th>
+                        <th>Author</th>
+                        <th>Category</th>
+                        <th>Status</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody id="tbody"></tbody>
+            </table>
+          </div>
+    </div>
+    <script src="js/app.js"></script>
+  <script>
+    const u = guard();
+    buildNav();
+    const isAdmin = u.role === 'admin';
+
+    // Students should not see the add/edit form
+    if (!isAdmin) $('formBox').style.display = 'none';
+
+    // Fill the Category dropdown from the books that exist
+    function fillCategoryFilter() {
+      const cats = [...new Set(DB.get('books', []).map(b => b.category))];
+      const cur = $('fcat').value;
+      $('fcat').innerHTML = '<option value="">All</option>' +
+        cats.map(c => `<option>${esc(c)}</option>`).join('');
+      $('fcat').value = cur;
+    }
+
+    // READ + SEARCH + FILTER: draws the table
+    function render() {
+      const books = DB.get('books', []);
+      const q = $('search').value.toLowerCase();
+      const c = $('fcat').value;
+      const s = $('fstat').value;
+
+      const list = books.filter(b =>
+        (b.title + ' ' + b.author).toLowerCase().includes(q) &&
+        (!c || b.category === c) &&
+        (!s || b.status === s)
+      );
+
+      $('tbody').innerHTML = list.map(b => {
+        let act = '';
+        if (isAdmin) {
+          act = `<button class="sm sec" onclick="editBook(${b.id})">Edit</button>
+                 <button class="sm del" onclick="deleteBook(${b.id})">Delete</button>`;
+        } else if (b.status === 'Available') {
+          act = `<button class="sm" onclick="requestBook(${b.id})">Request</button>`;
+        } else {
+          act = '-';
+        }
+        return `<tr>
+          <td>${b.id}</td>
+          <td>${esc(b.title)}</td>
+          <td>${esc(b.author)}</td>
+          <td>${esc(b.category)}</td>
+          <td><span class="tag ${b.status}">${b.status}</span></td>
+          <td>${act}</td>
+        </tr>`;
+      }).join('') || '<tr><td colspan="6">No books match your search.</td></tr>';
+    }
+
+    // CREATE + UPDATE: runs when the form is submitted
+    $('bf').addEventListener('submit', e => {
+      e.preventDefault();
+      const title = $('title').value.trim();
+      const author = $('author').value.trim();
+      const category = $('category').value;
+
+      if (!title || !author) {
+        $('err').textContent = 'Title and author are required.';
+        return;
+      }
+      $('err').textContent = '';
+
+      const books = DB.get('books', []);
+      const id = $('bid').value;
+
+      if (id) {
+        // editing an existing book
+        const b = books.find(x => x.id == id);
+        Object.assign(b, { title, author, category });
+        toast('Book updated');
+      } else {
+        // adding a new book
+        books.push({ id: nextId(books), title, author, category, status: 'Available' });
+        toast('Book added');
+      }
+
+      DB.set('books', books);
+      resetForm();
+      fillCategoryFilter();
+      render();
+    });
+
+    function resetForm() {
+      $('bf').reset();
+      $('bid').value = '';
+      $('formTitle').textContent = 'Add a book';
+      $('saveBtn').textContent = 'Add book';
+      $('cancelBtn').style.display = 'none';
+    }
+    $('cancelBtn').onclick = resetForm;
+
+    // Edit button: copy the book's details into the form
+    function editBook(id) {
+      const b = DB.get('books', []).find(x => x.id === id);
+      $('bid').value = b.id;
+      $('title').value = b.title;
+      $('author').value = b.author;
+      $('category').value = b.category;
+      $('formTitle').textContent = 'Edit book';
+      $('saveBtn').textContent = 'Save changes';
+      $('cancelBtn').style.display = 'inline-block';
+      window.scrollTo(0, 0);
+    }
+
+    // DELETE
+    function deleteBook(id) {
+      const books = DB.get('books', []);
+      const b = books.find(x => x.id === id);
+      if (b.status !== 'Available') {
+        toast('This book is requested or issued, so it cannot be deleted.', true);
+        return;
+      }
+      if (!confirm('Delete "' + b.title + '"?')) return;
+      DB.set('books', books.filter(x => x.id !== id));
+      toast('Book deleted');
+      fillCategoryFilter();
+      render();
+    }
+
+    // Student starts the workflow: Request a book
+    function requestBook(id) {
+      const books = DB.get('books', []);
+      const reqs = DB.get('requests', []);
+      const b = books.find(x => x.id === id);
+
+      if (b.status !== 'Available') {
+        toast('Book is no longer available.', true);
+        return;
+      }
+      const active = reqs.filter(r =>
+        r.userId === u.id && (r.status === 'Requested' || r.status === 'Issued')
+      ).length;
+      if (active >= 3) {
+        toast('You can hold or request at most 3 books at a time.', true);
+        return;
+      }
+
+      b.status = 'Requested';
+      reqs.push({
+        id: nextId(reqs), bookId: id, userId: u.id,
+        status: 'Requested', requestDate: today(), dueDate: '', returnDate: ''
+      });
+      DB.set('books', books);
+      DB.set('requests', reqs);
+      toast('Request sent to the librarian');
+      render();
+    }
+
+    // Re-draw the table whenever the search or filters change
+    ['search', 'fcat', 'fstat'].forEach(i => $(i).addEventListener('input', render));
+
+    fillCategoryFilter();
+    render();
+  </script>
+
+</body>
+</html>

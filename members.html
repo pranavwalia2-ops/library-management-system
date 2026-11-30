@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="css/style.css">
+    <title> Members</title>
+</head>
+<body>
+    <div id="nav"></div>
+
+    <div class="container">
+        <h1>Members</h1>
+        <p class="sub">Registered students. Admin only.</p>
+
+        <div class="scroll">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th><th>Name</th><th>Email</th><th>Books Held</th><th>Action</th>
+                    </tr>
+                </thead>
+                <tbody id="tbody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script src="js/app.js"></script>
+  <script>
+    // guard(true) = admin only. Students are sent back to the dashboard
+    const u = guard(true);
+    buildNav();
+
+    function render() {
+      const users = DB.get('users', []).filter(x => x.role === 'student');
+      const reqs = DB.get('requests', []);
+
+      $('tbody').innerHTML = users.map(m => {
+        const held = reqs.filter(r => r.userId === m.id && r.status === 'Issued').length;
+        return `<tr>
+          <td>${m.id}</td>
+          <td>${esc(m.name)}</td>
+          <td>${esc(m.email)}</td>
+          <td>${held}</td>
+          <td><button class="sm del" onclick="removeMember(${m.id})">Remove</button></td>
+        </tr>`;
+      }).join('') || '<tr><td colspan="5">No students have registered yet.</td></tr>';
+    }
+
+    function removeMember(id) {
+      // Don't remove someone who still has a book or a pending request
+      const open = DB.get('requests', []).some(r =>
+        r.userId === id && (r.status === 'Issued' || r.status === 'Requested')
+      );
+      if (open) {
+        toast('This member still has open requests or books.', true);
+        return;
+      }
+      if (!confirm('Remove this member?')) return;
+
+      DB.set('users', DB.get('users', []).filter(x => x.id !== id));
+      toast('Member removed');
+      render();
+    }
+
+    render();
+  </script>
+</body>
+</html>
